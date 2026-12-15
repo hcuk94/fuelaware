@@ -22,9 +22,9 @@
         "name": "next"
       }
     ],
-    "types": ["vitest/globals"],
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
+    "types": [
+      "vitest/globals"
+    ],
     "paths": {
       "@/*": [
         "./src/*"
