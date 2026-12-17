@@ -71,7 +71,7 @@ async function main() {
   });
 
   const count = await prisma.station.count();
-  if (count === 0) {
+  if (count === 0 && process.env.FUELAWARE_SEED_LIVE === "true") {
     await ingestLatestSnapshots(prisma);
   }
 

@@ -1,4 +1,3 @@
-import { mockStations } from "./mock-data";
 import { FuelCategory, SiteType, type FuelDataSource, type NormalizedStation } from "./types";
 import { fetchWithEnvProxy } from "@/lib/fetch-with-env-proxy";
 import { buildDisplayStationName } from "@/lib/utils/station-name";
@@ -437,39 +436,39 @@ export class UkFuelProvider implements FuelDataSource {
   label = "UK Fuel Finder";
 
   async fetchStations(): Promise<NormalizedStation[]> {
-    try {
-      const accessToken = await getAccessToken();
-      const [forecourtRecords, fuelPriceRecords] = await Promise.all([
-        fetchAllRecords(getForecourtsUrl(), accessToken),
-        fetchAllRecords(getFuelPricesUrl(), accessToken)
-      ]);
-      const stationsById = new Map<string, NormalizedStation>();
+    const accessToken = await getAccessToken();
+    const [forecourtRecords, fuelPriceRecords] = await Promise.all([
+      fetchAllRecords(getForecourtsUrl(), accessToken),
+      fetchAllRecords(getFuelPricesUrl(), accessToken)
+    ]);
+    const stationsById = new Map<string, NormalizedStation>();
 
-      for (const record of forecourtRecords) {
-        const station = buildStationSeed(record);
-        if (!station) {
-          continue;
-        }
-
-        stationsById.set(station.externalId, station);
+    for (const record of forecourtRecords) {
+      const station = buildStationSeed(record);
+      if (!station) {
+        continue;
       }
 
-      for (const record of fuelPriceRecords) {
-        const stationId = getStationIdentity(record);
-        const existingStation = stationsById.get(stationId);
-        if (!existingStation) {
-          continue;
-        }
-
-        const products = extractProducts(record);
-        existingStation.products.push(...products);
-        stationsById.set(existingStation.externalId, existingStation);
-      }
-
-      return Array.from(stationsById.values()).filter((station) => station.products.length > 0);
-    } catch (error) {
-      console.warn("Using UK mock data because provider fetch failed.", error);
-      return mockStations.filter((station) => station.sourceKey === this.key);
+      stationsById.set(station.externalId, station);
     }
+
+    for (const record of fuelPriceRecords) {
+      const stationId = getStationIdentity(record);
+      const existingStation = stationsById.get(stationId);
+      if (!existingStation) {
+        continue;
+      }
+
+      const products = extractProducts(record);
+      existingStation.products.push(...products);
+      stationsById.set(existingStation.externalId, existingStation);
+    }
+
+    const stations = Array.from(stationsById.values()).filter((station) => station.products.length > 0);
+    if (stations.length === 0) {
+      throw new Error("UK provider returned no usable stations");
+    }
+
+    return stations;
   }
 }

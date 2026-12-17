@@ -63,6 +63,10 @@ describe("searchStations", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           sourceKey: { in: ["uk-gov"] },
+          NOT: [
+            { sourceKey: "uk-gov", externalId: { in: ["uk-1", "uk-2"] } },
+            { sourceKey: "fr-open-data", externalId: { in: ["fr-1", "fr-2"] } }
+          ],
           OR: expect.arrayContaining([expect.objectContaining({ name: { contains: "London" } })])
         })
       })
