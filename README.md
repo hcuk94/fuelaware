@@ -61,6 +61,8 @@ npm run db:migrate
 npm run db:seed
 ```
 
+The seed command creates the initial admin and settings without fetching prices. To seed an empty database with live prices, configure both providers and set `FUELAWARE_SEED_LIVE=true`. Live syncs never substitute demo prices when a provider fails.
+
 5. Start the app:
 
 ```bash

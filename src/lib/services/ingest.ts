@@ -32,6 +32,7 @@ type IngestProgress =
 
 type IngestOptions = {
   sources?: FuelDataSource[];
+  onSourceFetchError?: (source: FuelDataSource, error: unknown) => void;
   onProgress?: (progress: IngestProgress) => Promise<void> | void;
 };
 
@@ -69,7 +70,16 @@ export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma,
       sourceIndex,
       totalSources
     });
-    const stations = await source.fetchStations();
+    let stations: Awaited<ReturnType<FuelDataSource["fetchStations"]>>;
+    try {
+      stations = await source.fetchStations();
+    } catch (error) {
+      if (!options.onSourceFetchError) {
+        throw error;
+      }
+      options.onSourceFetchError(source, error);
+      continue;
+    }
     let productCount = 0;
 
     for (const [stationIndex, station] of stations.entries()) {

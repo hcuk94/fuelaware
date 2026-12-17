@@ -1,4 +1,3 @@
-import { mockStations } from "./mock-data";
 import { FuelCategory, SiteType, type FuelDataSource, type NormalizedStation } from "./types";
 import { fetchWithEnvProxy } from "@/lib/fetch-with-env-proxy";
 
@@ -161,69 +160,64 @@ export class FranceFuelProvider implements FuelDataSource {
       process.env.FRANCE_FUEL_API_URL ??
       "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records";
 
-    try {
-      const records = await this.fetchAllRecords(baseUrl);
+    const records = await this.fetchAllRecords(baseUrl);
 
-      const stations = records
-        .map<NormalizedStation | null>((record) => {
-          const latitude = Number(record.geom?.lat ?? record.latitude);
-          const longitude = Number(record.geom?.lon ?? record.longitude);
-          const rawPrices = parsePriceArray(record.prix ?? record.prices);
-          const normalizedPriceEntries =
-            rawPrices.length > 0 ? rawPrices.map((entry) => normalizePriceEntry(entry)) : getColumnPrices(record);
+    const stations = records
+      .map<NormalizedStation | null>((record) => {
+        const latitude = Number(record.geom?.lat ?? record.latitude);
+        const longitude = Number(record.geom?.lon ?? record.longitude);
+        const rawPrices = parsePriceArray(record.prix ?? record.prices);
+        const normalizedPriceEntries =
+          rawPrices.length > 0 ? rawPrices.map((entry) => normalizePriceEntry(entry)) : getColumnPrices(record);
 
-          const products = normalizedPriceEntries
-            .map((entry) => {
-              const { name, value, updatedAt } = entry;
-              if (!name || value == null) {
-                return null;
-              }
+        const products = normalizedPriceEntries
+          .map((entry) => {
+            const { name, value, updatedAt } = entry;
+            if (!name || value == null) {
+              return null;
+            }
 
-              return {
-                productCode: name.toLowerCase().replaceAll(" ", "-"),
-                displayName: name,
-                category: categoryFromFrenchName(name),
-                unit: "L",
-                currency: "EUR",
-                price: Number(value),
-                observedAt: new Date(updatedAt ?? Date.now())
-              };
-            })
-            .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+            return {
+              productCode: name.toLowerCase().replaceAll(" ", "-"),
+              displayName: name,
+              category: categoryFromFrenchName(name),
+              unit: "L",
+              currency: "EUR",
+              price: Number(value),
+              observedAt: new Date(updatedAt ?? Date.now())
+            };
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-          if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || products.length === 0) {
-            return null;
-          }
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || products.length === 0) {
+          return null;
+        }
 
-          return {
-            sourceKey: this.key,
-            externalId: record.id != null ? String(record.id) : crypto.randomUUID(),
-            name: getStationName(record),
-            type: SiteType.STATION,
-            countryCode: "FR",
-            addressLine1: record.adresse,
-            city: record.ville,
-            postcode: record.code_postal ?? record.cp,
-            latitude,
-            longitude,
-            metadata: {
-              automate24h: record.horaires_automate_24_24,
-              services: record.services_service ?? []
-            },
-            products
-          };
-        })
-        .filter((station): station is NormalizedStation => station !== null);
+        return {
+          sourceKey: this.key,
+          externalId: record.id != null ? String(record.id) : crypto.randomUUID(),
+          name: getStationName(record),
+          type: SiteType.STATION,
+          countryCode: "FR",
+          addressLine1: record.adresse,
+          city: record.ville,
+          postcode: record.code_postal ?? record.cp,
+          latitude,
+          longitude,
+          metadata: {
+            automate24h: record.horaires_automate_24_24,
+            services: record.services_service ?? []
+          },
+          products
+        };
+      })
+      .filter((station): station is NormalizedStation => station !== null);
 
-      if (records.length > 0 && stations.length === 0) {
-        throw new Error("France provider returned no usable stations");
-      }
-
-      return stations;
-    } catch (error) {
-      console.warn("Using France mock data because provider fetch failed.", error);
-      return mockStations.filter((station) => station.sourceKey === this.key);
+    if (stations.length === 0) {
+      throw new Error("France provider returned no usable stations");
     }
+
+    return stations;
   }
 
   private async fetchAllRecords(baseUrl: string) {

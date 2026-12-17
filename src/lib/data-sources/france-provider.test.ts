@@ -1,4 +1,3 @@
-import { mockStations } from "./mock-data";
 import { FranceFuelProvider } from "./france-provider";
 import { FuelCategory } from "./types";
 
@@ -50,7 +49,7 @@ describe("FranceFuelProvider", () => {
     );
   });
 
-  it("falls back to mock data when the payload shape is unusable", async () => {
+  it("reports failure instead of returning demo prices when the payload is unusable", async () => {
     process.env = { ...originalEnv, FRANCE_FUEL_API_URL: "https://example.test/fr" };
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -60,9 +59,7 @@ describe("FranceFuelProvider", () => {
     }) as typeof fetch;
 
     const provider = new FranceFuelProvider();
-    const stations = await provider.fetchStations();
-
-    expect(stations).toEqual(mockStations.filter((station) => station.sourceKey === "fr-open-data"));
+    await expect(provider.fetchStations()).rejects.toThrow("France provider returned no usable stations");
   });
 
   it("normalizes the live API payload when prix is a JSON string", async () => {

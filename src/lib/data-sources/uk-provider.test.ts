@@ -11,6 +11,11 @@ describe("UkFuelProvider", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports provider failure instead of returning demo prices", async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error("Upstream unavailable"));
+    await expect(new UkFuelProvider().fetchStations()).rejects.toThrow("Upstream unavailable");
+  });
+
   it("defaults to the government URL when no API URL is configured", async () => {
     process.env = { ...originalEnv, UK_FUEL_API_URL: "" };
     global.fetch = vi

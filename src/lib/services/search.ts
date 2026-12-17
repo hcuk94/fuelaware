@@ -53,6 +53,11 @@ export async function searchStations(options: SearchOptions) {
     sourceKey: {
       in: settings.enabledProviderKeys
     },
+    // Keep historical demo rows out of discovery without deleting linked records.
+    NOT: [
+      { sourceKey: "uk-gov", externalId: { in: ["uk-1", "uk-2"] } },
+      { sourceKey: "fr-open-data", externalId: { in: ["fr-1", "fr-2"] } }
+    ],
     ...(query
       ? {
           OR: [

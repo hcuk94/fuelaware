@@ -125,8 +125,13 @@ async function runManualSync() {
   const sourceWeight = 100 / totalSources;
 
   try {
+    const failedProviders: string[] = [];
     const summary = await ingestLatestSnapshots(prisma, {
       sources: enabledSources,
+      onSourceFetchError: (source, error) => {
+        console.warn(`Manual sync could not fetch ${source.label}.`, error);
+        failedProviders.push(source.label);
+      },
       onProgress: async (progress) => {
         if (progress.phase === "fetching") {
           await updateManualSyncState({
@@ -163,9 +168,11 @@ async function runManualSync() {
     });
 
     await updateManualSyncState({
-      status: "SUCCEEDED",
+      status: failedProviders.length ? "FAILED" : "SUCCEEDED",
       progress: 100,
-      message: "Manual sync complete.",
+      message: failedProviders.length
+        ? `Could not refresh ${failedProviders.join(", ")}. Last saved prices were kept for failed providers.`
+        : "Manual sync complete.",
       summary,
       startedAt,
       finishedAt: new Date()

@@ -72,6 +72,32 @@ describe("ingestLatestSnapshots", () => {
     vi.clearAllMocks();
   });
 
+  it("does not write or evaluate alerts when the only provider fails", async () => {
+    const prisma = createPrismaMock(true);
+    const source = { ...createSource(), fetchStations: vi.fn().mockRejectedValue(new Error("offline")) };
+
+    await expect(ingestLatestSnapshots(prisma, { sources: [source] })).rejects.toThrow("offline");
+    expect(prisma.station.upsert).not.toHaveBeenCalled();
+    expect(prisma.fuelProduct.upsert).not.toHaveBeenCalled();
+    expect(prisma.priceSnapshot.upsert).not.toHaveBeenCalled();
+    expect(evaluateAlertsForProduct).not.toHaveBeenCalled();
+  });
+
+  it("can report a provider failure while still ingesting a healthy provider", async () => {
+    const prisma = createPrismaMock(true);
+    const healthy = createSource();
+    const error = new Error("offline");
+    const failed = { key: "failed", label: "Failed", fetchStations: vi.fn().mockRejectedValue(error) };
+    const onSourceFetchError = vi.fn();
+
+    const summaries = await ingestLatestSnapshots(prisma, { sources: [failed, healthy], onSourceFetchError });
+
+    expect(onSourceFetchError).toHaveBeenCalledWith(failed, error);
+    expect(summaries).toEqual([{ source: healthy.label, stations: 1, products: 1 }]);
+    expect(prisma.station.upsert).toHaveBeenCalledOnce();
+    expect(evaluateAlertsForProduct).toHaveBeenCalledOnce();
+  });
+
   it("skips snapshot storage for stations that are not favourited when the admin override is off", async () => {
     const prisma = createPrismaMock(false);
 
