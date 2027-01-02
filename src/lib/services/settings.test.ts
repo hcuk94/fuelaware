@@ -1,4 +1,7 @@
-import { normalizeEnabledProviderKeys, normalizeProviderAutoSyncConfigs, normalizeProviderAutoSyncState } from "./settings";
+const { findUnique, upsert } = vi.hoisted(() => ({ findUnique: vi.fn(), upsert: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { appSettings: { findUnique, upsert } } }));
+
+import { getSettings, normalizeEnabledProviderKeys, normalizeProviderAutoSyncConfigs, normalizeProviderAutoSyncState } from "./settings";
 
 describe("normalizeEnabledProviderKeys", () => {
   it("defaults to all providers when the stored value is not an array", () => {
@@ -75,5 +78,33 @@ describe("normalizeProviderAutoSyncState", () => {
         lastMessage: null
       }
     ]);
+  });
+});
+
+describe("getSettings", () => {
+  const existing = {
+    id: "singleton",
+    enabledProviderKeys: ["fr-open-data"],
+    providerAutoSyncConfigs: null,
+    providerAutoSyncState: null
+  };
+  beforeEach(() => vi.resetAllMocks());
+
+  it("uses a read alone for existing settings", async () => {
+    findUnique.mockResolvedValue(existing);
+    expect((await getSettings()).enabledProviderKeys).toEqual(["fr-open-data"]);
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: "singleton" } });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("only initialises a missing singleton with the existing atomic upsert", async () => {
+    findUnique.mockResolvedValue(null);
+    upsert.mockResolvedValue(existing);
+    expect((await getSettings()).id).toBe("singleton");
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "singleton" },
+      update: {},
+      create: expect.objectContaining({ id: "singleton" })
+    }));
   });
 });

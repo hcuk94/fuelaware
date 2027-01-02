@@ -97,6 +97,8 @@ async function runAutomaticSyncForProviders(providerKeys: string[], configByKey:
     }
 
     const startedAt = new Date().toISOString();
+    const startedMs = Date.now();
+    console.info(`[fuel-sync] ${source.key} started`);
     providerState = updateProviderState(providerState, source.key, {
       status: "RUNNING",
       intervalMinutes: config.intervalMinutes,
@@ -111,6 +113,7 @@ async function runAutomaticSyncForProviders(providerKeys: string[], configByKey:
       });
       const completedAt = new Date().toISOString();
       const sourceSummary = summary[0];
+      console.info(`[fuel-sync] ${source.key} completed in ${Date.now() - startedMs}ms (${sourceSummary?.stations ?? 0} stations, ${sourceSummary?.products ?? 0} products)`);
 
       providerState = updateProviderState(providerState, source.key, {
         status: "SUCCEEDED",
@@ -122,6 +125,7 @@ async function runAutomaticSyncForProviders(providerKeys: string[], configByKey:
       });
       await saveProviderAutoSyncState(providerState);
     } catch (error) {
+      console.error(`[fuel-sync] ${source.key} failed after ${Date.now() - startedMs}ms`);
       providerState = updateProviderState(providerState, source.key, {
         status: "FAILED",
         intervalMinutes: config.intervalMinutes,
