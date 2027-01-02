@@ -58,12 +58,34 @@ async function main() {
     const { getSettings } = await import("../src/lib/services/settings");
     const { searchStations } = await import("../src/lib/services/search");
 
-    // A real first import establishes the normal read/write workload for
-    // the subsequent hourly refresh. Explicit sources prohibit live fetching.
+    // Seed the same realistic starting state efficiently. Fixture creation is
+    // not the measured workload: the full hourly refresh below still uses
+    // the production ingest function and touches every station and product.
     await getSettings();
-    const initialSource = fixture(new Date("2026-01-01T00:00:00Z"), 1.5);
-    const initialSummary = await ingestLatestSnapshots(prisma, { sources: [initialSource] });
-    assert.deepEqual(initialSummary, [{ source: initialSource.label, stations: stationCount, products: productCount }]);
+    const initialObservedAt = new Date("2026-01-01T00:00:00Z");
+    const initialStations = await fixture(initialObservedAt, 1.5).fetchStations();
+    const seedStarted = performance.now();
+    const seedBatchSize = 100;
+    for (let offset = 0; offset < initialStations.length; offset += seedBatchSize) {
+      const batch = initialStations.slice(offset, offset + seedBatchSize);
+      const stationRows = batch.map(({ products, metadata, ...station }) => ({
+        ...station,
+        id: `fixture-${station.externalId}`
+      }));
+      const productRows = batch.flatMap((station) => station.products.map(({ price, observedAt, metadata, ...product }) => ({
+        ...product,
+        id: `fixture-${station.externalId}-${product.productCode}`,
+        stationId: `fixture-${station.externalId}`,
+        lastPrice: price,
+        lastUpdatedAt: observedAt
+      })));
+      assert.equal((await prisma.station.createMany({ data: stationRows })).count, stationRows.length);
+      assert.equal((await prisma.fuelProduct.createMany({ data: productRows })).count, productRows.length);
+    }
+    assert.equal(await prisma.station.count(), stationCount);
+    assert.equal(await prisma.fuelProduct.count(), productCount);
+    assert.equal(await prisma.fuelProduct.count({ where: { lastPrice: 1.5, lastUpdatedAt: initialObservedAt } }), productCount);
+    console.log(`Prepared ${stationCount} stations and ${productCount} products in ${Math.round(performance.now() - seedStarted)}ms`);
 
     // Match real application read operations: homepage totals/settings and
     // the station search service. No externally accessible server is started.

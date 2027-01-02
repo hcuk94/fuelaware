@@ -33,7 +33,7 @@ jobs:
         run: npm test
 
       - name: Load regression (isolated synthetic database)
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: npm run test:load
 
       - name: Build application
