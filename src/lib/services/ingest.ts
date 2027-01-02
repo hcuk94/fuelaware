@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
 import { dataSources } from "@/lib/data-sources";
 import type { FuelDataSource } from "@/lib/data-sources/types";
@@ -36,6 +37,26 @@ type IngestOptions = {
   onProgress?: (progress: IngestProgress) => Promise<void> | void;
 };
 
+// Prisma's better-sqlite3 adapter may perform synchronous work behind
+// already-resolved promises. An unbroken chain of awaits can starve HTTP
+// callbacks during a nationwide import. Yield at safe operation boundaries,
+// without holding a transaction or skipping/reordering any database work.
+function createIngestYield() {
+  let operations = 0;
+  let sliceStartedAt = performance.now();
+
+  return async () => {
+    operations += 1;
+    if (operations < 32 && performance.now() - sliceStartedAt < 20) {
+      return;
+    }
+
+    await yieldToEventLoop();
+    operations = 0;
+    sliceStartedAt = performance.now();
+  };
+}
+
 function normalizeMetadata(metadata?: Record<string, unknown>) {
   if (!metadata) {
     return undefined;
@@ -46,6 +67,7 @@ function normalizeMetadata(metadata?: Record<string, unknown>) {
 
 export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma, options: IngestOptions = {}) {
   const summaries: IngestSummary[] = [];
+  const yieldIfNeeded = createIngestYield();
   const sources = options.sources ?? dataSources;
   const totalSources = sources.length;
   const settings = await client.appSettings.findUnique({
@@ -91,6 +113,7 @@ export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma,
         stationIndex,
         stationCount: stations.length
       });
+      await yieldIfNeeded();
       const storedStation = await client.station.upsert({
         where: {
           sourceKey_externalId: {
@@ -129,6 +152,7 @@ export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma,
       });
 
       for (const product of station.products) {
+        await yieldIfNeeded();
         productCount += 1;
         const storedProduct = await client.fuelProduct.upsert({
           where: {
@@ -164,6 +188,7 @@ export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma,
           continue;
         }
 
+        await yieldIfNeeded();
         await client.priceSnapshot.upsert({
           where: {
             fuelProductId_observedAt: {
@@ -185,6 +210,7 @@ export async function ingestLatestSnapshots(client: PrismaClient = sharedPrisma,
           }
         });
 
+        await yieldIfNeeded();
         await evaluateAlertsForProduct(client, storedProduct.id);
       }
     }

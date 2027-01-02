@@ -1,3 +1,4 @@
+import { setImmediate as nextIO } from "node:timers/promises";
 import type { PrismaClient } from "@prisma/client";
 import type { FuelDataSource } from "@/lib/data-sources/types";
 
@@ -70,6 +71,28 @@ function createPrismaMock(storeStationHistoryForAll: boolean, favouritedStationI
 describe("ingestLatestSnapshots", () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("keeps the event loop responsive during a large in-process import", async () => {
+    const prisma = createPrismaMock(false);
+    const source = createSource();
+    const [station] = await source.fetchStations();
+    vi.mocked(source.fetchStations).mockResolvedValue(
+      Array.from({ length: 256 }, (_, index) => ({ ...station, externalId: String(index) }))
+    );
+    let finished = false;
+    const ingest = ingestLatestSnapshots(prisma, { sources: [source] }).then((summary) => {
+      finished = true;
+      return summary;
+    });
+    // A real immediate (not a microtask) models other requests reaching
+    // the HTTP server while the database adapter performs synchronous work.
+    await nextIO();
+    expect(finished).toBe(false);
+    expect(prisma.station.upsert).toHaveBeenCalled();
+    expect(await ingest).toEqual([{ source: source.label, stations: 256, products: 256 }]);
+    expect(prisma.station.upsert).toHaveBeenCalledTimes(256);
+    expect(prisma.fuelProduct.upsert).toHaveBeenCalledTimes(256);
   });
 
   it("does not write or evaluate alerts when the only provider fails", async () => {

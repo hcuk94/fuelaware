@@ -110,7 +110,11 @@ export function normalizeProviderAutoSyncState(
 }
 
 export async function getSettings() {
-  const settings = await prisma.appSettings.upsert({
+  // Settings are read on normal page requests. Only initialise the singleton
+  // when missing, rather than competing with every import for a writer.
+  const settings = (await prisma.appSettings.findUnique({
+    where: { id: "singleton" }
+  })) ?? await prisma.appSettings.upsert({
     where: { id: "singleton" },
     update: {},
     create: {
