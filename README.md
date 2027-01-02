@@ -210,3 +210,9 @@ Because upstream schemas and access methods can change, providers are isolated i
 ## Local database note
 
 Prisma client generation works normally, and `npm run db:migrate` applies FuelAware's bundled SQLite migrations without requiring a manual `prisma db push`.
+
+## Load regression tests
+
+Run `npm run test:load` after installing dependencies and generating the Prisma client. CI runs the same command on every push and pull request, with a five-minute timeout. It creates and removes its own temporary SQLite database, regardless of any configured database URL, uses synthetic provider records only, and never contacts live services.
+
+The regression populates 18,412 stations and 63,577 products, then refreshes every record while exercising homepage settings/counts and station search concurrently in the same process. It requires reads to complete during the refresh, measures request scheduling and event-loop gaps, and verifies every refreshed product is persisted. The generous CI limits (2 seconds for event-loop gaps and 3 seconds for read latency) are regression guards against stalls, not production service-level targets or capacity claims. No external load generator is needed.
